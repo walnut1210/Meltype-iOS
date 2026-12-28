@@ -79,6 +79,26 @@ xcodegen generate --spec project.mozc.yml
 
 GitHub Actions（`iOS build & test`）の Artifact `meltype-ios-preview` には、実機向け未署名 `.ipa`（`Meltype-ios-unsigned.ipa`、Mozc 同梱時は `Meltype-ios-mozc-unsigned.ipa`）が含まれます。Xcode または Sideloadly / AltStore 等で自分の開発用証明書（Apple ID）で再署名すると iPhone / iPad 実機へインストールして動作確認できます。
 
+## GitHub Releases（IPA の自動公開）
+
+バージョンタグ（例: `v1.0.0`）を `main` に push すると、GitHub Actions がテストと iOS ビルドを実行し、成功後に GitHub Releases を自動作成して以下のファイルを添付します。
+
+- `Meltype-ios-unsigned.ipa`：実機向け未署名 IPA
+- `MeltypeApp-iphonesimulator.zip`：iOS Simulator 向けアプリ
+
+リリースを作成するには、リポジトリを clone した作業環境で次を実行します。
+
+```bash
+git checkout main
+git pull origin main
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Actions の `iOS build & test` が成功すると、リポジトリの Releases ページに `v1.0.0` が公開されます。タグ名は `v*`（例: `v1.0.1`、`v1.1.0`）にしてください。タグによるリリースビルドでは Mozc は含めません。
+
+> **注意:** IPA は未署名です。GitHub Releases からダウンロードできても、そのまま iPhone にインストールできるわけではありません。実機で使うには別途、有効な署名が必要です。
+
 ## ライセンス
 
 GPL-3.0-or-later（詳細は [LICENSE](LICENSE) を参照）
