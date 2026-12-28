@@ -81,12 +81,12 @@ GitHub Actions（`iOS build & test`）の Artifact `meltype-ios-preview` には�
 
 ## GitHub Releases（IPA の自動公開）
 
-バージョンタグ（例: `v1.0.0`）を `main` に push すると、GitHub Actions がテストと iOS ビルドを実行し、成功後に GitHub Releases を自動作成して以下のファイルを添付します。
+`main` への push で GitHub Actions がテストと iOS ビルドを実行し、成功後に `build-<実行番号>` というタグの自動プレリリースを作成して、以下のファイルを添付します。正式版を公開したい場合は、`v1.0.0` などのバージョンタグを push してください。
 
 - `Meltype-ios-unsigned.ipa`：実機向け未署名 IPA
 - `MeltypeApp-iphonesimulator.zip`：iOS Simulator 向けアプリ
 
-リリースを作成するには、リポジトリを clone した作業環境で次を実行します。
+通常の `main` への push だけで自動プレリリースが作成されるため、毎回タグを作る必要はありません。正式版は次のようにバージョンタグを push します。
 
 ```bash
 git checkout main
@@ -95,7 +95,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Actions の `iOS build & test` が成功すると、リポジトリの Releases ページに `v1.0.0` が公開されます。タグ名は `v*`（例: `v1.0.1`、`v1.1.0`）にしてください。タグによるリリースビルドでは Mozc は含めません。
+Actions の `iOS build & test` が成功すると、`main` のビルドは `build-<実行番号>` のプレリリース、`v*` タグのビルドは正式版として Releases ページに公開されます。Mozc は手動実行で `include_mozc=true` を選択した場合のみビルドされます。
 
 > **注意:** IPA は未署名です。GitHub Releases からダウンロードできても、そのまま iPhone にインストールできるわけではありません。実機で使うには別途、有効な署名が必要です。
 
