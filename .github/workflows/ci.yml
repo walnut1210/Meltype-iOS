@@ -42,7 +42,7 @@ permissions:
 
 concurrency:
   group: ios-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 defaults:
   run:
@@ -112,7 +112,7 @@ jobs:
 
       - name: Restore Mozc iOS build cache
         id: mozc-cache-restore
-        if: ${{ !contains(github.event.head_commit.message, '[skip-mozc]') && ((github.event_name == 'workflow_dispatch' && inputs.include_mozc == true) || (github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/'))) }}
+        if: ${{ !contains(github.event.head_commit.message, '[skip-mozc]') && github.event_name == 'workflow_dispatch' && inputs.include_mozc == true }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -123,7 +123,7 @@ jobs:
             mozc-ios-arm64-${{ runner.arch }}-${{ hashFiles('mozc/MOZC_COMMIT') }}-
 
       - name: Build Mozc iOS static library & dictionary
-        if: ${{ !contains(github.event.head_commit.message, '[skip-mozc]') && ((github.event_name == 'workflow_dispatch' && inputs.include_mozc == true) || (github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/'))) }}
+        if: ${{ !contains(github.event.head_commit.message, '[skip-mozc]') && github.event_name == 'workflow_dispatch' && inputs.include_mozc == true }}
         run: |
           mkdir -p "$HOME/tools"
           case "$(uname -m)" in
@@ -207,11 +207,28 @@ jobs:
           retention-days: 14
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/artifact/*.ipa build/artifact/*.zip \\
-            --verify-tag \\
-            --title "Meltype for iOS $GITHUB_REF_NAME" \\
-            --notes "Automated build from $GITHUB_SHA. The IPA is unsigned and is provided for development/testing workflows; it is not directly installable on iPhone without valid signing."
+          shopt -s nullglob
+          ASSETS=(build/artifact/*.ipa build/artifact/*.zip)
+          if (( ${#ASSETS[@]} == 0 )); then
+            echo "No release assets were produced." >&2
+            exit 1
+          fi
+
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            RELEASE_TAG="$GITHUB_REF_NAME"
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+              --verify-tag \
+              --title "Meltype for iOS $RELEASE_TAG" \
+              --notes "Automated build from $GITHUB_SHA. The IPA is unsigned and requires valid signing before installation on a physical iPhone."
+          else
+            RELEASE_TAG="build-$GITHUB_RUN_NUMBER"
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "Meltype for iOS - Build $GITHUB_RUN_NUMBER" \
+              --notes "Automatic prerelease from the successful main-branch build ($GITHUB_SHA). The IPA is unsigned and requires valid signing before installation on a physical iPhone."
+          fi
