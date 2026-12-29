@@ -35,10 +35,9 @@ on:
           - macos-15-intel
           - macos-latest
           - macos-15
-          - macos-14
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ios-ci-${{ github.ref }}
@@ -112,7 +111,7 @@ jobs:
 
       - name: Restore Mozc iOS build cache
         id: mozc-cache-restore
-        if: ${{ !contains(github.event.head_commit.message, '[skip-mozc]') && github.event_name == 'workflow_dispatch' && inputs.include_mozc == true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_mozc == true }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -123,7 +122,7 @@ jobs:
             mozc-ios-arm64-${{ runner.arch }}-${{ hashFiles('mozc/MOZC_COMMIT') }}-
 
       - name: Build Mozc iOS static library & dictionary
-        if: ${{ !contains(github.event.head_commit.message, '[skip-mozc]') && github.event_name == 'workflow_dispatch' && inputs.include_mozc == true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_mozc == true }}
         run: |
           mkdir -p "$HOME/tools"
           case "$(uname -m)" in
@@ -133,6 +132,7 @@ jobs:
               ;;
             x86_64)
               curl -fsSL --retry 3 -o "$HOME/tools/bazelisk" https://github.com/bazelbuild/bazelisk/releases/download/v1.29.0/bazelisk-darwin-amd64
+              echo "16c3d7aa15323a9fb69f56c7ec5733ed18bedb786680d0ba13bb12a3c8083007  $HOME/tools/bazelisk" | shasum -a 256 -c -
               ;;
             *)
               echo "Unsupported architecture: $(uname -m)" >&2
@@ -143,7 +143,7 @@ jobs:
           BAZEL="$HOME/tools/bazelisk" bash tools/build-mozc-ios.sh "$HOME/mozc-ios" "$HOME/bazel-cache-ios" arm64
 
       - name: Save Mozc iOS build cache
-        if: ${{ always() && !contains(github.event.head_commit.message, '[skip-mozc]') && ((github.event_name == 'workflow_dispatch' && inputs.include_mozc == true) || (github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/'))) && steps.mozc-cache-restore.outputs.cache-hit != 'true' }}
+        if: ${{ always() && steps.mozc-cache-restore.outcome == 'success' && steps.mozc-cache-restore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -206,29 +206,43 @@ jobs:
             build/artifact/*.ipa
           retention-days: 14
 
-      - name: Publish GitHub Release
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+  publish-release:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: ios-verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download iOS build artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: meltype-ios-preview
+          path: build/artifact
+
+      - name: Publish or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
           ASSETS=(build/artifact/*.ipa build/artifact/*.zip)
           if (( ${#ASSETS[@]} == 0 )); then
-            echo "No release assets were produced." >&2
+            echo "No release assets were downloaded." >&2
             exit 1
           fi
 
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             RELEASE_TAG="$GITHUB_REF_NAME"
-            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
-              --verify-tag \
-              --title "Meltype for iOS $RELEASE_TAG" \
-              --notes "Automated build from $GITHUB_SHA. The IPA is unsigned and requires valid signing before installation on a physical iPhone."
+            TITLE="Meltype for iOS $RELEASE_TAG"
+            NOTES="Automated build from $GITHUB_SHA. The IPA is unsigned and requires valid signing before installation on a physical iPhone."
+            PRERELEASE_FLAG=()
+            gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --verify-tag --title "$TITLE" --notes "$NOTES"
           else
             RELEASE_TAG="build-$GITHUB_RUN_NUMBER"
-            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
-              --target "$GITHUB_SHA" \
-              --prerelease \
-              --title "Meltype for iOS - Build $GITHUB_RUN_NUMBER" \
-              --notes "Automatic prerelease from the successful main-branch build ($GITHUB_SHA). The IPA is unsigned and requires valid signing before installation on a physical iPhone."
+            TITLE="Meltype for iOS - Build $GITHUB_RUN_NUMBER"
+            NOTES="Automatic prerelease from the successful main-branch build ($GITHUB_SHA). The IPA is unsigned and requires valid signing before installation on a physical iPhone."
+            PRERELEASE_FLAG=(--prerelease)
+            gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --prerelease --title "$TITLE" --notes "$NOTES"
           fi
+
+          gh release edit "$RELEASE_TAG" --title "$TITLE" --notes "$NOTES" "${PRERELEASE_FLAG[@]}"
+          gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
