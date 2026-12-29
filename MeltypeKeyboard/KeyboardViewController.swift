@@ -1159,7 +1159,11 @@ private final class KeyCapUIView: UIView {
             || self.key.accessibilityLabel != key.accessibilityLabel
             || self.shiftMode != shiftMode
             || self.isPadStyle != isPadStyle
-        guard changed else { return }
+        guard changed else {
+            updateContent()
+            updateAppearance()
+            return
+        }
 
         self.key = key
         self.shiftMode = shiftMode
@@ -1406,6 +1410,8 @@ private final class KeyCapUIView: UIView {
     }
 
     private func updateContent() {
+        let theme = KeyboardThemeSettings.load()
+        let configuredTextColor = theme.backgroundStyle == "system" ? UIColor.label : UIColor(hex: theme.textColorHex)
         if isFlickablePad, let secondary = key.secondaryLabel {
             iconView.isHidden = true
             secondaryLabelView.isHidden = false
@@ -1423,12 +1429,12 @@ private final class KeyCapUIView: UIView {
             mainLabelView.textAlignment = .center
             mainLabelView.textColor = isFlickingDown
                 ? UIColor.secondaryLabel.withAlphaComponent(0.4)
-                : .label
+                : configuredTextColor
             return
         }
 
         secondaryLabelView.isHidden = true
-        let fg: UIColor = isCommitAction ? .white : UIColor(hex: KeyboardThemeSettings.load().textColorHex)
+        let fg: UIColor = isCommitAction ? .white : configuredTextColor
 
         if let symbol = sfSymbolName {
             iconView.isHidden = false
@@ -1470,6 +1476,16 @@ private final class KeyCapUIView: UIView {
     }
 
     private func updateAppearance() {
+        let theme = KeyboardThemeSettings.load()
+        let configuredCorner = theme.backgroundStyle == "system"
+            ? (isPadStyle ? KeyCapColors.padCornerRadius : KeyCapColors.phoneCornerRadius)
+            : CGFloat(theme.keyCornerRadius)
+        if layer.cornerRadius != configuredCorner {
+            layer.cornerRadius = configuredCorner
+            lastShadowBounds = .zero
+            setNeedsLayout()
+        }
+
         let fill: UIColor
         if isCommitAction {
             fill = UIColor.tintColor.withAlphaComponent(isHighlighted ? 0.65 : 0.88)
@@ -1477,8 +1493,9 @@ private final class KeyCapUIView: UIView {
             fill = KeyCapUIColors.pressedRegularBackground
         } else if isEnterKey {
             fill = KeyCapUIColors.enterBackground
+        } else if theme.backgroundStyle == "system" {
+            fill = isSpecial ? KeyCapUIColors.specialBackground : KeyCapUIColors.regularBackground
         } else {
-            let theme = KeyboardThemeSettings.load()
             fill = UIColor(hex: theme.keyColorHex).withAlphaComponent(theme.keyOpacity * (isSpecial ? 0.88 : 1.0))
         }
 
