@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Experimental Linux ARM64 build using iDroid. This workflow never publishes Releases.
+name: Experimental Linux ARM64 IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_mozc:
+        description: "Build the IPA with local Mozc (longer first build)"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-arm64-ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-ipa:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Run Xcode inside iDroid on Linux ARM64
+        id: xcode
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@77bd7c74a290c1eebfb6f4f64ed63a7158b561f1
+        with:
+          prepare-swiftpm: "true"
+          timeout: "5400"
+          command: |
+            set -euo pipefail
+            cd /work/workspace
+
+            echo "== Guest toolchain =="
+            uname -a
+            xcodebuild -version
+            swift --version
+
+            echo "== Install .NET SDK 11 in the macOS guest =="
+            curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+            bash /tmp/dotnet-install.sh --channel 11.0 --install-dir "$HOME/.dotnet"
+            export DOTNET_ROOT="$HOME/.dotnet"
+            export PATH="$DOTNET_ROOT:$PATH"
+            dotnet --info
+
+            echo "== Build Meltype NativeAOT XCFramework =="
+            bash tools/build-meltype-native.sh --ios
+
+            echo "== Install XcodeGen from its pinned source tag =="
+            git clone --depth 1 --branch 2.49.1 https://github.com/yonaskolb/XcodeGen.git /tmp/XcodeGen
+            swift build --package-path /tmp/XcodeGen -c release
+            install -m 755 /tmp/XcodeGen/.build/release/xcodegen "$HOME/.dotnet/xcodegen"
+            export PATH="$HOME/.dotnet:$PATH"
+            xcodegen --version
+
+            USE_MOZC="${{ inputs.include_mozc }}"
+            SPEC="project.yml"
+            if [[ "$USE_MOZC" == "true" ]]; then
+              echo "== Build Mozc for iOS =="
+              mkdir -p "$HOME/tools"
+              curl -fsSL --retry 3 -o "$HOME/tools/bazelisk" https://github.com/bazelbuild/bazelisk/releases/download/v1.29.0/bazelisk-darwin-arm64
+              echo "cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409  $HOME/tools/bazelisk" | shasum -a 256 -c -
+              chmod +x "$HOME/tools/bazelisk"
+              BAZEL="$HOME/tools/bazelisk" bash tools/build-mozc-ios.sh "$HOME/mozc-ios" "$HOME/bazel-cache-ios" arm64
+              SPEC="project.mozc.yml"
+            fi
+
+            echo "== Generate Xcode project =="
+            xcodegen generate --spec "$SPEC"
+
+            echo "== Build unsigned iOS app =="
+            xcodebuild \
+              -project Meltype.xcodeproj \
+              -scheme MeltypeApp \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -configuration Release \
+              -derivedDataPath build/DerivedData-linux-arm64 \
+              -clonedSourcePackagesDirPath /work/SourcePackages \
+              -disableAutomaticPackageResolution \
+              -skipPackageUpdates \
+              ARCHS=arm64 \
+              ONLY_ACTIVE_ARCH=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+
+            APP_PATH="build/DerivedData-linux-arm64/Build/Products/Release-iphoneos/MeltypeApp.app"
+            test -d "$APP_PATH"
+            test -d "$APP_PATH/PlugIns/MeltypeKeyboard.appex"
+            test -d "$APP_PATH/Frameworks/MeltypeNative.framework"
+            if [[ "$USE_MOZC" == "true" ]]; then
+              test -s "$APP_PATH/PlugIns/MeltypeKeyboard.appex/mozc.data"
+            fi
+
+            echo "== Package unsigned IPA =="
+            rm -rf build/ipa-stage
+            mkdir -p build/ipa-stage/Payload build/artifact
+            ditto "$APP_PATH" build/ipa-stage/Payload/MeltypeApp.app
+            IPA_NAME="Meltype-ios-linux-arm64-unsigned.ipa"
+            if [[ "$USE_MOZC" == "true" ]]; then
+              IPA_NAME="Meltype-ios-linux-arm64-mozc-unsigned.ipa"
+            fi
+            (cd build/ipa-stage && zip -qry "../artifact/$IPA_NAME" Payload)
+            ls -lh "build/artifact/$IPA_NAME"
+
+      - name: Upload experimental IPA
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: meltype-ios-linux-arm64-ipa
+          path: build/artifact/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Clean up iDroid workspace mount
+        if: ${{ always() && steps.xcode.outputs.cleanup != '' }}
+        env:
+          CLEANUP: ${{ steps.xcode.outputs.cleanup }}
+        run: bash "$CLEANUP"
