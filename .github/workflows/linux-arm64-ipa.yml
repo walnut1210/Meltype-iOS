@@ -36,7 +36,7 @@ jobs:
           prepare-swiftpm: "true"
           timeout: "5400"
           command: |
-            set -euo pipefail
+            set -eu
             cd /work/workspace
 
             echo "== Guest toolchain =="
@@ -63,7 +63,7 @@ jobs:
 
             USE_MOZC="${{ inputs.include_mozc }}"
             SPEC="project.yml"
-            if [[ "$USE_MOZC" == "true" ]]; then
+            if [ "$USE_MOZC" = "true" ]; then
               echo "== Build Mozc for iOS =="
               mkdir -p "$HOME/tools"
               curl -fsSL --retry 3 -o "$HOME/tools/bazelisk" https://github.com/bazelbuild/bazelisk/releases/download/v1.29.0/bazelisk-darwin-arm64
@@ -98,7 +98,7 @@ jobs:
             test -d "$APP_PATH"
             test -d "$APP_PATH/PlugIns/MeltypeKeyboard.appex"
             test -d "$APP_PATH/Frameworks/MeltypeNative.framework"
-            if [[ "$USE_MOZC" == "true" ]]; then
+            if [ "$USE_MOZC" = "true" ]; then
               test -s "$APP_PATH/PlugIns/MeltypeKeyboard.appex/mozc.data"
             fi
 
@@ -107,7 +107,7 @@ jobs:
             mkdir -p build/ipa-stage/Payload build/artifact
             ditto "$APP_PATH" build/ipa-stage/Payload/MeltypeApp.app
             IPA_NAME="Meltype-ios-linux-arm64-unsigned.ipa"
-            if [[ "$USE_MOZC" == "true" ]]; then
+            if [ "$USE_MOZC" = "true" ]; then
               IPA_NAME="Meltype-ios-linux-arm64-mozc-unsigned.ipa"
             fi
             (cd build/ipa-stage && zip -qry "../artifact/$IPA_NAME" Payload)
