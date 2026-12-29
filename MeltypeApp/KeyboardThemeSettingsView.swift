@@ -46,10 +46,11 @@ struct KeyboardThemeSettingsView: View {
                         set: { theme.gradientEndHex = $0.hexString }
                     ), supportsOpacity: false)
                 } else if theme.backgroundStyle == "photo" {
+                    let photoIsAvailable = hasPhoto
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                        Label(hasPhoto ? "写真を変更" : "写真を選択", systemImage: "photo")
+                        Label(photoIsAvailable ? "写真を変更" : "写真を選択", systemImage: "photo")
                     }
-                    if hasPhoto {
+                    if photoIsAvailable {
                         Button("背景写真を削除", role: .destructive) {
                             KeyboardThemeSettings.removeBackgroundImage()
                             hasPhoto = false
