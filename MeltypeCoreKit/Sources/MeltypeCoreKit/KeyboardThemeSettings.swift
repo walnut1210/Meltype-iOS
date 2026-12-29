@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// App Groups で共有するキーボード外観設定。
+/// キーボード拡張のサンドボックス内に保存する外観設定。
 public struct KeyboardThemeSettings: Codable, Sendable, Equatable {
     public var backgroundStyle: String
     public var backgroundColorHex: String
@@ -38,7 +38,7 @@ public struct KeyboardThemeSettings: Codable, Sendable, Equatable {
     }
 
     public static func load() -> KeyboardThemeSettings {
-        let defaults = UserDefaults(suiteName: CoreConfig.appGroupIdentifier)
+        let defaults = UserDefaults.standard
         guard let data = defaults?.data(forKey: defaultsKey),
               let settings = try? JSONDecoder().decode(KeyboardThemeSettings.self, from: data) else {
             return KeyboardThemeSettings()
@@ -48,13 +48,11 @@ public struct KeyboardThemeSettings: Codable, Sendable, Equatable {
 
     public func save() {
         guard let data = try? JSONEncoder().encode(self) else { return }
-        UserDefaults(suiteName: CoreConfig.appGroupIdentifier)?.set(data, forKey: Self.defaultsKey)
+        UserDefaults.standard.set(data, forKey: Self.defaultsKey)
     }
 
     public static var backgroundImageURL: URL? {
-        guard let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: CoreConfig.appGroupIdentifier
-        ) else { return nil }
+        guard let container = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
         return container
             .appendingPathComponent("Meltype", isDirectory: true)
             .appendingPathComponent(backgroundImageName)
