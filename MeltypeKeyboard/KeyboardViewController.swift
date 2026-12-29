@@ -766,13 +766,20 @@ private extension UIColor {
 struct KeyboardRootView: View {
     @ObservedObject var model: KeyboardPresentationModel
     let candidateBar: CandidateBarState
+    @State private var showingThemeSettings = false
 
     var body: some View {
         let isPad = model.showDismissKey
         let _ = model.themeRevision
         let theme = KeyboardThemeSettings.load()
         Group {
-            if model.coreError {
+            if showingThemeSettings {
+                KeyboardThemeSettingsView(
+                    onClose: { showingThemeSettings = false },
+                    onSave: { model.refreshKeyboardTheme() }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.coreError {
                 FallbackKeyboardView(
                     needsGlobeKey: model.needsGlobeKey,
                     onSwitchKeyboard: { model.performAction(.nextInputMode) },
@@ -793,6 +800,11 @@ struct KeyboardRootView: View {
                         onToggleExpand: {
                             model.showingEmoji = false
                             model.showingExpandedCandidates.toggle()
+                        },
+                        onOpenThemeSettings: {
+                            model.showingEmoji = false
+                            model.showingExpandedCandidates = false
+                            showingThemeSettings = true
                         }
                     )
 
@@ -843,6 +855,7 @@ private struct CandidateBarView: View {
     let isExpanded: Bool
     let onSelect: (CandidateChoice) -> Void
     let onToggleExpand: () -> Void
+    let onOpenThemeSettings: () -> Void
 
     var body: some View {
         HStack(spacing: 2) {
@@ -904,6 +917,16 @@ private struct CandidateBarView: View {
                     scrollProxy.scrollTo(firstId, anchor: .leading)
                 }
             }
+
+            Button(action: onOpenThemeSettings) {
+                Image(systemName: "paintbrush")
+                    .font(.system(size: isPadStyle ? 15 : 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: isPadStyle ? 34 : 30, height: isPadStyle ? 36 : 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("キーボードテーマ設定")
 
             if state.candidates.count > 3 || isExpanded {
                 Button(action: onToggleExpand) {
