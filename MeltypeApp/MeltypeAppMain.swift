@@ -258,6 +258,15 @@ struct MainSettingsView: View {
                     .padding(.vertical, 4)
                 }
 
+                Section("キーボードのデザイン") {
+                    NavigationLink("テーマをカスタマイズ") {
+                        KeyboardThemeSettingsView()
+                    }
+                    Text("写真・背景色・キーの色や透明度を変更できます。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("辞書") {
                     NavigationLink("ユーザー辞書 (\(model.words.count) 語)") {
                         UserDictionaryView(model: model)
