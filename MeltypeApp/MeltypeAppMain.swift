@@ -259,10 +259,7 @@ struct MainSettingsView: View {
                 }
 
                 Section("キーボードのデザイン") {
-                    NavigationLink("テーマをカスタマイズ") {
-                        KeyboardThemeSettingsView()
-                    }
-                    Text("写真・背景色・キーの色や透明度を変更できます。")
+                    Text("テーマはキーボード上部の筆アイコンから変更できます。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
