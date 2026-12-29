@@ -75,6 +75,9 @@ final class KeyboardPresentationModel: ObservableObject {
     @Published var coreError: Bool = false
     @Published var recentEmojis: [String] = []
     @Published var enterLabel: String = ReturnKeyLabel.newline.rawValue
+    @Published var themeRevision: Int = 0
+
+    func refreshKeyboardTheme() { themeRevision &+= 1 }
 
     let candidateBar = CandidateBarState()
 
@@ -619,6 +622,7 @@ public final class KeyboardViewController: UIInputViewController {
         // 設定アプリで変更したキーボードの高さや入力欄の属性を再表示時に即座に反映する
         updateHeightConstraint(for: view.bounds.size)
         updatePadLayoutFlags(for: view.bounds.size)
+        model.refreshKeyboardTheme()
         model.refreshFieldTraitsAndFocus(entered: true)
     }
 
@@ -692,12 +696,81 @@ public final class KeyboardViewController: UIInputViewController {
     }
 }
 
+/// ユーザーが選択した背景をキーボード全体に描画する。
+private struct KeyboardThemeBackground: View {
+    let theme: KeyboardThemeSettings
+
+    var body: some View {
+        GeometryReader { geometry in
+            Group {
+                switch theme.backgroundStyle {
+                case "solid":
+                    Color(hex: theme.backgroundColorHex)
+                case "gradient":
+                    LinearGradient(
+                        colors: [Color(hex: theme.gradientStartHex), Color(hex: theme.gradientEndHex)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                case "photo":
+                    if let url = KeyboardThemeSettings.backgroundImageURL,
+                       let image = UIImage(contentsOfFile: url.path) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .clipped()
+                    } else {
+                        LinearGradient(
+                            colors: [Color(hex: theme.gradientStartHex), Color(hex: theme.gradientEndHex)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    }
+                default:
+                    KeyCapColors.keyboardGlassTint
+                        .background(.ultraThinMaterial)
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
+        }
+    }
+}
+
+private extension Color {
+    init(hex: String) {
+        let value = UInt64(hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted), radix: 16) ?? 0xFFFFFF
+        self.init(
+            .sRGB,
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255,
+            opacity: 1
+        )
+    }
+}
+
+private extension UIColor {
+    convenience init(hex: String) {
+        let value = UInt64(hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted), radix: 16) ?? 0x202124
+        self.init(
+            red: CGFloat((value >> 16) & 0xFF) / 255,
+            green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+}
+
 struct KeyboardRootView: View {
     @ObservedObject var model: KeyboardPresentationModel
     let candidateBar: CandidateBarState
 
     var body: some View {
         let isPad = model.showDismissKey
+        let _ = model.themeRevision
+        let theme = KeyboardThemeSettings.load()
         Group {
             if model.coreError {
                 FallbackKeyboardView(
@@ -760,8 +833,7 @@ struct KeyboardRootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(KeyCapColors.keyboardGlassTint)
-        .background(.ultraThinMaterial)
+        .background(KeyboardThemeBackground(theme: theme))
     }
 }
 
@@ -1094,7 +1166,8 @@ private final class KeyCapUIView: UIView {
         self.isPadStyle = isPadStyle
         accessibilityLabel = key.accessibilityLabel
 
-        let corner = isPadStyle ? KeyCapColors.padCornerRadius : KeyCapColors.phoneCornerRadius
+        let themeCorner = CGFloat(KeyboardThemeSettings.load().keyCornerRadius)
+        let corner = themeCorner > 0 ? themeCorner : (isPadStyle ? KeyCapColors.padCornerRadius : KeyCapColors.phoneCornerRadius)
         if layer.cornerRadius != corner {
             layer.cornerRadius = corner
             lastShadowBounds = .zero
@@ -1355,7 +1428,7 @@ private final class KeyCapUIView: UIView {
         }
 
         secondaryLabelView.isHidden = true
-        let fg: UIColor = isCommitAction ? .white : .label
+        let fg: UIColor = isCommitAction ? .white : UIColor(hex: KeyboardThemeSettings.load().textColorHex)
 
         if let symbol = sfSymbolName {
             iconView.isHidden = false
@@ -1405,7 +1478,8 @@ private final class KeyCapUIView: UIView {
         } else if isEnterKey {
             fill = KeyCapUIColors.enterBackground
         } else {
-            fill = isSpecial ? KeyCapUIColors.specialBackground : KeyCapUIColors.regularBackground
+            let theme = KeyboardThemeSettings.load()
+            fill = UIColor(hex: theme.keyColorHex).withAlphaComponent(theme.keyOpacity * (isSpecial ? 0.88 : 1.0))
         }
 
         CATransaction.begin()
