@@ -4,7 +4,7 @@
 import Foundation
 
 /// App Groups で共有するキーボード外観設定。
-public struct KeyboardThemeSettings: Codable, Sendable {
+public struct KeyboardThemeSettings: Codable, Sendable, Equatable {
     public var backgroundStyle: String
     public var backgroundColorHex: String
     public var gradientStartHex: String
