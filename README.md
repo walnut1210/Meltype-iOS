@@ -11,6 +11,7 @@ PC 版（Windows / Mac / Linux）および Android 版と同じ C# の本体（[
 - **変換・候補バー**：候補バーからの予測・変換候補タップ確定、非同期変換通知（`meltype_set_conversion_ready`）対応
 - **入力欄の保護**：パスワード欄・メール欄・数値欄の自動判別（`ImeTrait`）とパススルー入力（パスワード欄では学習・絵文字履歴の記録を行いません）
 - **設定・ユーザー辞書**：コンテナアプリからライブ変換・全角スペース・触覚フィードバックの設定変更、および PC 版・Android 版と共通形式の `userdict.txt` 編集（ローマ字読み自動ひらがな変換対応）
+- **キーボードテーマ**：キーボード上部の筆アイコンから背景（システム・単色・グラデーション・写真）、キー色、透明度、文字色、角丸を変更。テーマ設定と背景写真はキーボード拡張自身の領域に保存し、App Groupsをテーマ設定の保存には使用しません。
 - **通信なし**：ネットワーク通信は一切行わず、すべてのデータ（`config.json`・`userdict.txt`・学習データ）を端末内（App Groups コンテナまたは Extension 領域）にのみ保存します
 
 > 12 キー（フリック）配列および Zenzai（LLM 変換）は対象外です。
@@ -77,14 +78,14 @@ xcodegen generate --spec project.mozc.yml
 
 ### 4. 実機テスト（未署名 `.ipa`）
 
-GitHub Actions（`iOS build & test`）の Artifact `meltype-ios-preview` には、実機向け未署名 `.ipa`（`Meltype-ios-unsigned.ipa`、Mozc 同梱時は `Meltype-ios-mozc-unsigned.ipa`）が含まれます。Xcode または Sideloadly / AltStore 等で自分の開発用証明書（Apple ID）で再署名すると iPhone / iPad 実機へインストールして動作確認できます。
+GitHub Actions（`iOS build & test`）は標準で Mozc をビルドし、Artifact `meltype-ios-preview` に実機向け未署名 `.ipa`（`Meltype-ios-mozc-unsigned.ipa`）を含めます。Xcode または Sideloadly / AltStore 等で自分の開発用証明書（Apple ID）で再署名すると iPhone / iPad 実機へインストールして動作確認できます。
 
 ## GitHub Releases（IPA の自動公開）
 
 `main` への push で GitHub Actions がテストと iOS ビルドを実行し、成功後に `build-<実行番号>` というタグの自動プレリリースを作成して、以下のファイルを添付します。正式版を公開したい場合は、`v1.0.0` などのバージョンタグを push してください。
 
-- `Meltype-ios-unsigned.ipa`：実機向け未署名 IPA
-- `MeltypeApp-iphonesimulator.zip`：iOS Simulator 向けアプリ
+- `Meltype-ios-mozc-unsigned.ipa`：Mozc 同梱・実機向け未署名 IPA
+- `MeltypeApp-iphonesimulator.zip`：iOS Simulator 向けアプリ（Mozc は実機向け IPA に同梱）
 
 通常の `main` への push だけで自動プレリリースが作成されるため、毎回タグを作る必要はありません。正式版は次のようにバージョンタグを push します。
 
@@ -95,7 +96,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Actions の `iOS build & test` が成功すると、`main` のビルドは `build-<実行番号>` のプレリリース、`v*` タグのビルドは正式版として Releases ページに公開されます。Mozc は手動実行で `include_mozc=true` を選択した場合のみビルドされます。
+Actions の `iOS build & test` が成功すると、`main` のビルドは `build-<実行番号>` のプレリリース、`v*` タグのビルドは正式版として Releases ページに公開されます。Mozc は通常の GitHub Actions 実行でも標準でビルドされます。
 
 > **注意:** IPA は未署名です。GitHub Releases からダウンロードできても、そのまま iPhone にインストールできるわけではありません。実機で使うには別途、有効な署名が必要です。
 
