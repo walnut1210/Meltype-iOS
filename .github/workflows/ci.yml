@@ -210,7 +210,9 @@ jobs:
           retention-days: 14
 
   publish-release:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    # 正式リリースは v* タグを push した場合のみ作成する。
+    # main への通常 push では Release を作成しない。
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: ios-verify
     runs-on: ubuntu-latest
     permissions:
@@ -222,7 +224,7 @@ jobs:
           name: meltype-ios-preview
           path: build/artifact
 
-      - name: Publish or update GitHub Release
+      - name: Publish stable GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -234,19 +236,21 @@ jobs:
             exit 1
           fi
 
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            RELEASE_TAG="$GITHUB_REF_NAME"
-            TITLE="Meltype for iOS $RELEASE_TAG"
-            NOTES="Automated build from $GITHUB_SHA. The IPA is unsigned and requires valid signing before installation on a physical iPhone."
-            PRERELEASE_FLAG=()
-            gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --verify-tag --title "$TITLE" --notes "$NOTES"
+          RELEASE_TAG="$GITHUB_REF_NAME"
+          TITLE="Meltype for iOS $RELEASE_TAG"
+          NOTES="正式版リリース ($RELEASE_TAG)
+
+          Source commit: $GITHUB_SHA
+
+          Assets:
+          - Unsigned IPA: 署名なしのため、実機へのインストールには有効な署名が必要です。
+          - Simulator ZIP: iOS Simulator 向けビルドです。"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; updating its assets."
+            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
-            RELEASE_TAG="build-$GITHUB_RUN_NUMBER"
-            TITLE="Meltype for iOS - Build $GITHUB_RUN_NUMBER"
-            NOTES="Automatic prerelease from the successful main-branch build ($GITHUB_SHA). The IPA is unsigned and requires valid signing before installation on a physical iPhone."
-            PRERELEASE_FLAG=(--prerelease)
-            gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --prerelease --title "$TITLE" --notes "$NOTES"
+            gh release create "$RELEASE_TAG" --verify-tag --title "$TITLE" --notes "$NOTES" --latest
           fi
 
-          gh release edit "$RELEASE_TAG" --title "$TITLE" --notes "$NOTES" "${PRERELEASE_FLAG[@]}"
           gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
