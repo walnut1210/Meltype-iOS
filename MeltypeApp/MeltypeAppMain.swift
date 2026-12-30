@@ -258,6 +258,12 @@ struct MainSettingsView: View {
                     .padding(.vertical, 4)
                 }
 
+                Section("キーボードのデザイン") {
+                    Text("テーマはキーボード上部の筆アイコンから変更できます。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("辞書") {
                     NavigationLink("ユーザー辞書 (\(model.words.count) 語)") {
                         UserDictionaryView(model: model)
