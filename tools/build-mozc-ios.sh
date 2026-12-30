@@ -58,7 +58,10 @@ COMMON_OPTS=(--config release_build)
 if [[ -f "$CORE_ROOT/native/mozc/bazel-downloader.cfg" ]]; then
   COMMON_OPTS+=("--downloader_config=$CORE_ROOT/native/mozc/bazel-downloader.cfg")
 fi
-[[ -n "$CACHE" ]] && COMMON_OPTS+=("--disk_cache=$CACHE")
+if [[ -n "$CACHE" ]]; then
+  COMMON_OPTS+=("--disk_cache=$CACHE")
+  COMMON_OPTS+=("--repository_cache=$(dirname "$CACHE")/bazel-repo-cache-ios")
+fi
 
 echo "== 1/2 Building meltype_mozc_ios_archive (iOS $IOS_CPU) =="
 IOS_OPTS=(
