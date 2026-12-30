@@ -39,7 +39,7 @@ public struct KeyboardThemeSettings: Codable, Sendable, Equatable {
 
     public static func load() -> KeyboardThemeSettings {
         let defaults = UserDefaults.standard
-        guard let data = defaults?.data(forKey: defaultsKey),
+        guard let data = defaults.data(forKey: defaultsKey),
               let settings = try? JSONDecoder().decode(KeyboardThemeSettings.self, from: data) else {
             return KeyboardThemeSettings()
         }
