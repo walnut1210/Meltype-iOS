@@ -5,9 +5,9 @@
 #   - ios-verify (macOS):
 #       1. macOS ホスト向け NativeAOT ビルド + Swift 単体・E2E スモークテスト
 #       2. ios-arm64 / iossimulator-arm64 向け NativeAOT XCFramework ビルド
-#       3. Mozc 辞書 + libMeltypeMozc.a (arm64) ビルド（標準）
-#       4. Mozc 同梱の実機向け未署名 .ipa と Simulator ZIP を生成
-#   - publish-release: main push / v* tag で GitHub Releases に自動公開
+#       3. iOS Simulator ビルド (.app ZIP Artifact)
+#       4. (任意: include_mozc=true) Mozc 辞書 + libMeltypeMozc.a (arm64) ビルド
+#       5. 実機向け未署名 .ipa (iphoneos arm64) ビルド＆Artifact アップロード
 name: iOS build & test
 
 on:
@@ -21,10 +21,15 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      include_mozc:
+        description: 'Bundle local Mozc (mozc.data + libMeltypeMozc.a) into the device IPA (~30-40 min on first run)'
+        required: false
+        default: false
+        type: boolean
       runner:
         description: 'macOS runner label for iOS build'
         required: false
-        default: 'macos-latest'
+        default: 'macos-15-intel'
         type: choice
         options:
           - macos-15-intel
@@ -45,8 +50,8 @@ defaults:
 
 jobs:
   ios-verify:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
-    timeout-minutes: 180
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,6 +71,7 @@ jobs:
 
       - name: Restore Mozc iOS build cache
         id: mozc-cache-restore
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_mozc == true }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -77,6 +83,7 @@ jobs:
             mozc-ios-arm64-${{ runner.arch }}-${{ hashFiles('mozc/MOZC_COMMIT') }}-
 
       - name: Build Mozc iOS static library & dictionary
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_mozc == true }}
         run: |
           mkdir -p "$HOME/tools"
           case "$(uname -m)" in
@@ -102,6 +109,7 @@ jobs:
         with:
           path: |
             ~/bazel-cache-ios
+            ~/bazel-repo-cache-ios
             ~/mozc-ios/src/third_party_cache
           key: ${{ steps.mozc-cache-restore.outputs.cache-primary-key }}
 
@@ -148,10 +156,15 @@ jobs:
 
       - name: Build unsigned device app (iphoneos arm64) and package .ipa
         run: |
-          test -s MozcResources/mozc.data
-          test -s MozcResources/libMeltypeMozc.a
-          USE_MOZC=true
-          xcodegen generate --spec project.mozc.yml
+          USE_MOZC=false
+          if [[ -f MozcResources/mozc.data && -f MozcResources/libMeltypeMozc.a ]]; then
+            USE_MOZC=true
+          fi
+          SPEC="project.yml"
+          if [[ "$USE_MOZC" == "true" ]]; then
+            SPEC="project.mozc.yml"
+          fi
+          xcodegen generate --spec "$SPEC"
           xcodebuild \
             -project Meltype.xcodeproj \
             -scheme MeltypeApp \
@@ -180,7 +193,10 @@ jobs:
           rm -rf build/ipa-stage
           mkdir -p build/ipa-stage/Payload build/artifact
           ditto "$APP_PATH" build/ipa-stage/Payload/MeltypeApp.app
-          IPA_NAME="Meltype-ios-mozc-unsigned.ipa"
+          IPA_NAME="Meltype-ios-unsigned.ipa"
+          if [[ "$USE_MOZC" == "true" ]]; then
+            IPA_NAME="Meltype-ios-mozc-unsigned.ipa"
+          fi
           (cd build/ipa-stage && zip -qry "../artifact/$IPA_NAME" Payload)
           ls -lh "build/artifact/$IPA_NAME"
 
