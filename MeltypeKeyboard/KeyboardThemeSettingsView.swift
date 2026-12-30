@@ -157,7 +157,7 @@ private extension Color {
 
     var hexString: String {
         let ui = UIColor(self)
-        var red: CGFloat = 1, green: CGFloat = 1, blue: 1, alpha: CGFloat = 1
+        var red: CGFloat = 1, green: CGFloat = 1, blue: CGFloat = 1, alpha: CGFloat = 1
         ui.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         return String(format: "#%02X%02X%02X", Int(red * 255), Int(green * 255), Int(blue * 255))
     }
